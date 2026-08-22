@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,11 @@ from robot_learner.simulation import (
     SimulationError,
     parse_restricted_script,
     script_from_actions,
+)
+from robot_learner.task_execution import (
+    CheckpointExecution,
+    TaskExecutionEngine,
+    TaskExecutionError,
 )
 
 EXPLORER_SYSTEM_PROMPT = """You choose the next restricted simulation action for a robot checkpoint.
@@ -122,20 +128,27 @@ class SimulationExplorer:
         self._catalog = _skill_catalog(simulation.manifest)
 
     def explore(self, task: Task) -> ExplorationReport:
-        if not task.checkpoints:
-            raise ExplorationError("plan has no checkpoints")
-        completed: list[tuple[Checkpoint, str]] = []
-        records: list[CheckpointExploration] = []
-        for checkpoint in task.checkpoints:
-            record = self._explore_checkpoint(task, checkpoint, completed)
-            records.append(record)
-            if not record.ok or record.skill is None:
-                break
-            completed.append((checkpoint, record.skill))
+        def run_checkpoint(
+            current_task: Task,
+            checkpoint: Checkpoint,
+            completed: Sequence[CheckpointExecution[CheckpointExploration]],
+        ) -> CheckpointExploration:
+            prior = [
+                (item.checkpoint, item.result.skill)
+                for item in completed
+                if item.result.skill is not None
+            ]
+            return self._explore_checkpoint(current_task, checkpoint, prior)
+
+        try:
+            execution = TaskExecutionEngine(run_checkpoint, lambda item: item.ok).run(task)
+        except TaskExecutionError as exc:
+            raise ExplorationError(str(exc).replace("task has", "plan has")) from exc
+        records = [item.result for item in execution.checkpoints]
         return ExplorationReport(
             task_id=task.id,
             goal=task.goal,
-            ok=bool(records) and len(records) == len(task.checkpoints) and records[-1].ok,
+            ok=execution.succeeded,
             checkpoints=tuple(records),
         )
 

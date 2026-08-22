@@ -55,6 +55,37 @@ def test_checkpoint_runs_and_records_trace(tmp_path: Path) -> None:
     assert (tmp_path / "traces" / f"{trace.id}.json").exists()
 
 
+def test_harness_runs_a_complete_task_through_execution_engine(tmp_path: Path) -> None:
+    contract = _settings(tmp_path).safety_contract
+    first = Checkpoint("first", "First state", Predicate("visible"))
+    second = Checkpoint("second", "Second state", Predicate("visible"), (first.id,))
+    task = Task("allowed", "complete both states", (first, second))
+    settings = _settings(tmp_path)
+    harness = LearningHarness(
+        DryRunRobot(),
+        SafetyValidator(settings),
+        ContextPredicateVerifier(),
+        JsonTraceRecorder(settings.artifact_dir),
+    )
+
+    def select(checkpoint: Checkpoint, completed: object) -> Strategy:
+        return Strategy(
+            f"{checkpoint.id}_v1",
+            checkpoint.id,
+            ("observe",),
+            (),
+            contract,
+            (Action(ActionKind.OBSERVE),),
+            trusted=True,
+        )
+
+    execution = harness.run_task(task, select, human_approved=True)
+
+    assert execution.succeeded is True
+    assert [item.checkpoint.id for item in execution.checkpoints] == ["first", "second"]
+    assert len(list((tmp_path / "traces").glob("*.json"))) == 2
+
+
 def test_harness_consults_configured_language_model(tmp_path: Path) -> None:
     model = StubLanguageModel()
     settings = _settings(tmp_path)
@@ -77,4 +108,3 @@ def _settings(path: Path) -> Settings:
 
     contract = SafetyContract(0.1, 10.0, 30.0, (-0.5, -0.5, 0.0), (0.5, 0.5, 0.75))
     return Settings(path, path / "test.db", True, frozenset({"allowed"}), False, contract)
-

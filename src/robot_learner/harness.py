@@ -1,6 +1,6 @@
 """Observable orchestration of one checkpoint transition."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from robot_learner.models import (
 )
 from robot_learner.ports import LanguageModel, RobotAdapter, Verifier
 from robot_learner.safety import SafetyValidator
+from robot_learner.task_execution import CheckpointExecution, TaskExecution, TaskExecutionEngine
 from robot_learner.tracing import JsonTraceRecorder
 
 
@@ -83,3 +84,31 @@ class LearningHarness:
         self._recorder.record(trace)
         return trace
 
+    def run_task(
+        self,
+        task: Task,
+        select_strategy: Callable[
+            [Checkpoint, Sequence[CheckpointExecution[ExecutionTrace]]], Strategy
+        ],
+        *,
+        human_approved: bool = False,
+    ) -> TaskExecution[ExecutionTrace]:
+        """Execute a task through the shared checkpoint traversal engine."""
+
+        def run(
+            current_task: Task,
+            checkpoint: Checkpoint,
+            completed: Sequence[CheckpointExecution[ExecutionTrace]],
+        ) -> ExecutionTrace:
+            strategy = select_strategy(checkpoint, completed)
+            return self.run_checkpoint(
+                current_task,
+                checkpoint,
+                strategy,
+                human_approved=human_approved,
+            )
+
+        return TaskExecutionEngine(
+            run,
+            lambda trace: trace.verification.outcome is Outcome.SUCCESS,
+        ).run(task)
