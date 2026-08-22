@@ -6,6 +6,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Generic, TypeVar
 
+from robot_learner.execution_state import (
+    ExecutionScope,
+    ExecutionState,
+    ExecutionStateMachine,
+    ExecutionTransition,
+)
 from robot_learner.models import Checkpoint, Task
 
 ResultT = TypeVar("ResultT")
@@ -21,7 +27,12 @@ class CheckpointExecution(Generic[ResultT]):
 
     checkpoint: Checkpoint
     result: ResultT
-    succeeded: bool
+    state: ExecutionState
+    transitions: tuple[ExecutionTransition, ...]
+
+    @property
+    def succeeded(self) -> bool:
+        return self.state is ExecutionState.SUCCEEDED
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,14 +41,12 @@ class TaskExecution(Generic[ResultT]):
 
     task: Task
     checkpoints: tuple[CheckpointExecution[ResultT], ...]
+    state: ExecutionState
+    transitions: tuple[ExecutionTransition, ...]
 
     @property
     def succeeded(self) -> bool:
-        return (
-            bool(self.checkpoints)
-            and len(self.checkpoints) == len(self.task.checkpoints)
-            and all(item.succeeded for item in self.checkpoints)
-        )
+        return self.state is ExecutionState.SUCCEEDED
 
 
 CheckpointRunner = Callable[
@@ -64,6 +73,9 @@ class TaskExecutionEngine(Generic[ResultT]):
         if not task.checkpoints:
             raise TaskExecutionError("task has no checkpoints")
 
+        machine = ExecutionStateMachine()
+        machine.start(ExecutionScope.TASK, task.id)
+        machine.transition(ExecutionScope.TASK, task.id, ExecutionState.RUNNING)
         completed_ids: set[str] = set()
         attempts: list[CheckpointExecution[ResultT]] = []
         for checkpoint in task.checkpoints:
@@ -73,11 +85,42 @@ class TaskExecutionEngine(Generic[ResultT]):
                 raise TaskExecutionError(
                     f"checkpoint {checkpoint.id} has unmet dependencies: {dependencies}"
                 )
+            transition_start = len(machine.transitions)
+            machine.start(ExecutionScope.CHECKPOINT, checkpoint.id)
+            machine.transition(ExecutionScope.CHECKPOINT, checkpoint.id, ExecutionState.RUNNING)
             result = self._runner(task, checkpoint, tuple(attempts))
-            execution = CheckpointExecution(checkpoint, result, self._succeeded(result))
+            state = (
+                ExecutionState.SUCCEEDED
+                if self._succeeded(result)
+                else ExecutionState.FAILED
+            )
+            reason = None if state is ExecutionState.SUCCEEDED else "checkpoint runner failed"
+            machine.transition(
+                ExecutionScope.CHECKPOINT,
+                checkpoint.id,
+                state,
+                reason=reason,
+            )
+            execution = CheckpointExecution(
+                checkpoint,
+                result,
+                state,
+                machine.transitions[transition_start:],
+            )
             attempts.append(execution)
             if not execution.succeeded:
+                machine.transition(
+                    ExecutionScope.TASK,
+                    task.id,
+                    ExecutionState.FAILED,
+                    reason=f"checkpoint {checkpoint.id} failed",
+                )
                 break
             completed_ids.add(checkpoint.id)
 
-        return TaskExecution(task, tuple(attempts))
+        if machine.state(ExecutionScope.TASK, task.id) is ExecutionState.RUNNING:
+            machine.transition(ExecutionScope.TASK, task.id, ExecutionState.SUCCEEDED)
+        task_state = machine.state(ExecutionScope.TASK, task.id)
+        if task_state is None:
+            raise AssertionError("task execution state was not initialized")
+        return TaskExecution(task, tuple(attempts), task_state, machine.transitions)

@@ -159,6 +159,8 @@ validates checkpoint IDs and dependency order, and writes the resulting task ben
 - `verification`: independent checkpoint verifier contracts.
 - `tracing`: append-only JSON artifact recording.
 - `library`: SQLite strategy metadata and contextual execution history.
+- `task_execution`: dependency-aware checkpoint traversal shared by every runtime.
+- `execution_state`: explicit task/checkpoint lifecycle states and an immutable transition journal.
 - `harness`: the observable validate → execute → verify → record workflow.
 
 Planning, perception, synthesis, and deliberation are represented by extension
