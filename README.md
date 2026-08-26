@@ -139,6 +139,24 @@ from the simulation extra writes an animated WebP/GIF instead.
 Failed skill attempts stay in the frame timeline, so you can see the
 motion that missed before a restore/retry.
 
+### Two-UR5e cabletie2 simulation
+
+The sibling `../robo-wiki/cabletie2` demo also implements the same isolated
+host interface. Its monolithic sequence is exposed as five ordered skills,
+with four cameras, privileged geometry, and deterministic checkpoint restore:
+
+```bash
+uv sync --extra simulation --dev
+uv run robot-learner simulation-info --simulation-config configs/cabletie2.toml
+uv run robot-learner explore --simulation-config configs/cabletie2.toml \
+  --plan examples/cabletie2_plan.json
+```
+
+The learner chooses only catalog skills; MuJoCo models and controls stay in
+the worker process. Each cabletie2 checkpoint is replayed deterministically
+from the initial scene, which makes retries and restores reproducible while
+the original `run_demo.py` command continues to run the complete sequence.
+
 ## Create checkpoints from a prompt
 
 With `OPENROUTER_API_KEY` configured, start a task with a natural-language prompt:

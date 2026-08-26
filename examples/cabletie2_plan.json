@@ -1,0 +1,51 @@
+{
+  "id": "task_cabletie2_threading",
+  "goal": "Use two UR5e arms to lift and thread the cable tie through its head.",
+  "constraints": [
+    "Use only named cabletie2 skills in their declared order.",
+    "Stop if the scene becomes unstable."
+  ],
+  "input_refs": [],
+  "checkpoints": [
+    {
+      "id": "tie_presented",
+      "name": "Tie presented vertically",
+      "success_predicate": {"name": "phase_is", "parameters": {"phase": "tie_presented"}},
+      "dependencies": [],
+      "recovery_options": ["restore and retry the lift"],
+      "fallback": "stop_for_human_review"
+    },
+    {
+      "id": "tongue_grasped",
+      "name": "Tongue contact-grasped",
+      "success_predicate": {"name": "phase_is", "parameters": {"phase": "tongue_grasped"}},
+      "dependencies": ["tie_presented"],
+      "recovery_options": ["restore and retry the grasp"],
+      "fallback": "stop_for_human_review"
+    },
+    {
+      "id": "bend_prepared",
+      "name": "Bend prepared",
+      "success_predicate": {"name": "phase_is", "parameters": {"phase": "bend_prepared"}},
+      "dependencies": ["tongue_grasped"],
+      "recovery_options": ["restore and retry bend preparation"],
+      "fallback": "stop_for_human_review"
+    },
+    {
+      "id": "clearance_complete",
+      "name": "Clearance turn complete",
+      "success_predicate": {"name": "phase_is", "parameters": {"phase": "clearance_complete"}},
+      "dependencies": ["bend_prepared"],
+      "recovery_options": ["restore and retry the clearance turn"],
+      "fallback": "stop_for_human_review"
+    },
+    {
+      "id": "threaded",
+      "name": "Cable tie threaded and released",
+      "success_predicate": {"name": "phase_is", "parameters": {"phase": "threaded"}},
+      "dependencies": ["clearance_complete"],
+      "recovery_options": ["restore and retry the final alignment"],
+      "fallback": "stop_for_human_review"
+    }
+  ]
+}
