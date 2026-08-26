@@ -1,0 +1,14 @@
+[simulation]
+env_id = "CableTie2-v0"
+host = "cabletie2_sim:CableTie2Host"
+seed = 7
+worker_timeout_s = 600
+max_script_revisions = 3
+cameras = ["overview", "threading", "armA_cam", "armB_cam"]
+frame_width = 480
+frame_height = 360
+capture_stride = 40
+render_backend = "auto"
+
+[simulation.env_kwargs]
+fps = 30
