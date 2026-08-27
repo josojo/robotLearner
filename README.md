@@ -157,6 +157,61 @@ the worker process. Each cabletie2 checkpoint is replayed deterministically
 from the initial scene, which makes retries and restores reproducible while
 the original `run_demo.py` command continues to run the complete sequence.
 
+## Shared task environments and learning adapters
+
+Simulation execution and policy training use two peer adapters over one task
+environment. They are deliberately not a linear stack:
+
+```text
+RobotLearner -> SimulationHost --+
+                                +-> MuJoCoTaskEnvironment
+trainer ------> LearningEnv -----+
+```
+
+The task environment owns physics, deployable observations, bounded low-level
+actions, complete snapshots, and objective evaluation. `SimulationHost` adds
+worker isolation and named skills. `LearningEnvironment` adds an episodic
+`reset`/`step` loop for collection and training. A learned controller can then
+be registered behind a host skill; RobotLearner still decides which skill may
+advance a checkpoint.
+
+The reusable contracts and adapter live in `robot_learner.learning`:
+
+- `TaskEnvironment`: shared physics-facing protocol.
+- `LearningSpec` and `TensorSpec`: versioned observation/action semantics and bounds.
+- `LearningEnvironment`: direct policy adapter with entry snapshots, reward, timeout,
+  and environment-owned termination.
+- `Controller` and `run_controller`: common rollout seam for scripted, learned, and
+  residual implementations behind named skills.
+
+`cabletie2_sim.CableTie2TaskEnv` is the first concrete dual-adapter environment.
+Its deployable policy boundary contains both UR5e joint/gripper states, wrist F/T,
+TCP positions, and four cameras. Exact tongue/hole positions remain privileged.
+Its action is a bounded 16-value absolute joint/gripper target in the stable schema
+`cabletie2.dual_ur5e.joint_position.v1`.
+
+Use the direct learning adapter without routing every control step through host IPC:
+
+```python
+from cabletie2_sim import CableTie2TaskEnv
+from robot_learner.learning import LearningEnvironment
+
+task_env = CableTie2TaskEnv(seed=7, control_repeat=4)
+learning_env = LearningEnvironment(
+    task_env,
+    objective="threaded",
+    max_steps=500,
+)
+
+observation, info = learning_env.reset(seed=7)
+step = learning_env.step(policy.act(observation))
+```
+
+For segment learning, supply an `entry_state` callback that returns full snapshots
+captured at `clearance_complete`. This lets many training episodes start from the
+same scripted handoff without replaying stages 1–4. The host uses the same full-state
+snapshot implementation for retry and restore.
+
 ## Create checkpoints from a prompt
 
 With `OPENROUTER_API_KEY` configured, start a task with a natural-language prompt:
