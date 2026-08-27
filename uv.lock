@@ -103,6 +103,16 @@ wheels = [
 ]
 
 [[package]]
+name = "cabletie2-sim"
+version = "0.1.0"
+source = { git = "https://github.com/josojo/robo-wiki.git?subdirectory=cabletie2&rev=bf2cdebe820292360e32a5b54b694b99f17c393c#bf2cdebe820292360e32a5b54b694b99f17c393c" }
+dependencies = [
+    { name = "mujoco" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[[package]]
 name = "cableties-sim"
 version = "0.1.0"
 source = { git = "https://github.com/josojo/robo-wiki.git?subdirectory=cableTies&rev=8f8fb56a36bf58b8ee051386b4fa58c6d2f40a68#8f8fb56a36bf58b8ee051386b4fa58c6d2f40a68" }
@@ -909,6 +919,7 @@ dependencies = [
 
 [package.optional-dependencies]
 simulation = [
+    { name = "cabletie2-sim" },
     { name = "cableties-sim" },
     { name = "mujoco" },
     { name = "pillow" },
@@ -923,6 +934,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cabletie2-sim", marker = "extra == 'simulation'", git = "https://github.com/josojo/robo-wiki.git?subdirectory=cabletie2&rev=bf2cdebe820292360e32a5b54b694b99f17c393c" },
     { name = "cableties-sim", marker = "extra == 'simulation'", git = "https://github.com/josojo/robo-wiki.git?subdirectory=cableTies&rev=8f8fb56a36bf58b8ee051386b4fa58c6d2f40a68" },
     { name = "mujoco", marker = "extra == 'simulation'", specifier = "==3.8.0" },
     { name = "openrouter", specifier = ">=1.0,<2" },

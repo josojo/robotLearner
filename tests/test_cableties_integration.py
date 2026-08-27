@@ -11,7 +11,12 @@ PIPER_ASSETS = Path(__file__).parents[2] / "robo-wiki/labTesting/assets/piper/as
 
 
 @pytest.mark.skipif(not PIPER_ASSETS.is_dir(), reason="external PiPER meshes are not fetched")
-def test_cabletie_host_exposes_privileged_state_and_snapshots() -> None:
+def test_cabletie_host_exposes_privileged_state_and_snapshots(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # CableTieHost configures this process-level override; contain it so later
+    # path-resolution tests continue to exercise their own inputs.
+    monkeypatch.delenv("CABLETIES_PIPER_ASSET_DIR", raising=False)
     host = cableties_sim.CableTieHost(
         seed=7,
         width=96,
@@ -41,3 +46,4 @@ def test_cabletie_host_exposes_privileged_state_and_snapshots() -> None:
         assert "15 mm" in (rejected.error or "")
     finally:
         host.close()
+        os.environ.pop("CABLETIES_PIPER_ASSET_DIR", None)
